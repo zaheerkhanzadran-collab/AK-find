@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS business_claims (
   status TEXT NOT NULL DEFAULT 'pending',
   reviewed_by TEXT,
   review_note TEXT NOT NULL DEFAULT '',
+  reviewed_at TEXT,
   created_at TEXT NOT NULL,
   UNIQUE(business_id, user_id)
 );
@@ -426,6 +427,12 @@ export async function initDb(file = DB_FILE) {
     raw = new SQL.Database();
   }
   raw.exec(SCHEMA);
+  // Lightweight additive migrations for databases created by earlier builds.
+  const claimInfo = raw.exec('PRAGMA table_info(business_claims)');
+  const claimColumns = claimInfo[0] ? claimInfo[0].values.map((v) => v[1]) : [];
+  if (claimColumns.length && !claimColumns.includes('reviewed_at')) {
+    raw.exec('ALTER TABLE business_claims ADD COLUMN reviewed_at TEXT');
+  }
   dbFile = file;
   persist();
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
