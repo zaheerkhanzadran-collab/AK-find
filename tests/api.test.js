@@ -138,10 +138,16 @@ test('founder email cannot be claimed without verifying it; normal user gets no 
 
   // Real founder registers with FOUNDER_EMAIL; before verification no privileges
   const founder = await signup('Zaheer_Owner', FOUNDER_EMAIL, 'Zaheer Khan Zadran');
-  // Unverified login must be blocked
+  assert.equal(founder.user.username, 'ZaheerK', 'founder email signup takes the official founder username');
   const unverifiedLogin = await api('POST', '/auth/login', { identifier: FOUNDER_EMAIL, password: 'Sup3rSecret!' });
-  assert.ok([403, 401].includes(unverifiedLogin.status), `unverified login should fail, got ${unverifiedLogin.status}`);
-  await verify(founder.token);
+  assert.equal(unverifiedLogin.status, 200, 'unverified accounts may sign in to resend verification');
+  assert.equal(unverifiedLogin.json.user.is_founder, false, 'no founder privileges before email verification');
+  assert.equal(unverifiedLogin.json.user.is_admin, false);
+  assert.deepEqual(unverifiedLogin.json.user.permissions, []);
+  assert.equal(unverifiedLogin.json.user.blue_verified, false);
+  assert.equal(unverifiedLogin.json.user.gold_verified, false);
+  const verified = await verify(founder.token);
+  assert.equal(verified.json.founder_applied, true, 'founder policy applied on verified owner email');
   const fl = await login(FOUNDER_EMAIL, 'Sup3rSecret!');
   assert.equal(fl.user.is_founder, true);
   assert.equal(fl.user.is_admin, true);
