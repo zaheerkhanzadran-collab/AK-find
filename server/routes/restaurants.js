@@ -243,7 +243,7 @@ router.post(
     const ref = reference('AKR');
     const ts = now();
     run(
-      `INSERT INTO reservations (id, restaurant_id, user_id, reference, guest_name, guest_email, guest_phone, date, time, party_size, notes, status, created_at, updated_at)
+      `INSERT INTO reservations (id, restaurant_id, user_id, reference, name, email, phone, date, time, party_size, notes, status, created_at, updated_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,'requested',?,?)`,
       [
         id,

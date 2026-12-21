@@ -8,7 +8,6 @@ import {
   bad,
   notFound,
   conflict,
-  requireAuthCompat,
   reference,
   clientIp,
 } from '../util.js';

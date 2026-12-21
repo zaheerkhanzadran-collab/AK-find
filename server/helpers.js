@@ -186,6 +186,16 @@ export function serializeBusiness(row, { products = null } = {}) {
   return out;
 }
 
+export function serializeMenuItem(row) {
+  if (!row) return null;
+  return { ...row, price: row.price === null || row.price === '' ? null : row.price };
+}
+
+export function serializeBusinessClaim(row) {
+  if (!row) return null;
+  return { ...row, claimant_id: row.user_id ?? row.claimant_id ?? null };
+}
+
 export function assertOwnerOrAdmin(user, row, ownerField = 'owner_id') {
   if (!user) throw new HttpError(401, 'Sign in required');
   if (user.is_founder) return true;
