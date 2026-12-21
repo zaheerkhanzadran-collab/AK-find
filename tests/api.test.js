@@ -407,9 +407,12 @@ test('listings: business/hotel/restaurant workflows, bookings, reservations, cla
   assert.equal(confirm.status, 200, confirm.text.slice(0, 300));
   const bookings = await api('GET', '/bookings', undefined, state.aliceCookie);
   assert.ok(bookings.json.bookings.some((b) => b.id === bookingId && b.status === 'confirmed'));
-  // Alice cannot confirm her own booking
-  const selfConfirm = await api('PATCH', `/bookings/${bookingId}/status`, { status: 'cancelled' }, state.aliceCookie);
-  assert.ok([403, 404, 400].includes(selfConfirm.status), 'guests cannot change booking status');
+  // Alice cannot confirm her own booking, but she may cancel it
+  const selfConfirm = await api('PATCH', `/bookings/${bookingId}/status`, { status: 'confirmed' }, state.aliceCookie);
+  assert.equal(selfConfirm.status, 403, 'guests cannot confirm a booking');
+  const selfCancel = await api('PATCH', `/bookings/${bookingId}/status`, { status: 'cancelled' }, state.aliceCookie);
+  assert.equal(selfCancel.status, 200, selfCancel.text.slice(0, 300));
+  assert.equal(selfCancel.json.booking.status, 'cancelled');
 
   // Restaurant + menu + reservation request
   const rest = await api('POST', '/restaurants', {
@@ -555,12 +558,18 @@ test('worldwide search, meta settings and integrations status are honest', async
     if (value) assert.ok(!pText.includes(value), `public settings must not expose the value of ${name}`);
   }
 
-  // Password reset flow (token delivered in response when email not configured)
+  // Password reset: public forgot-password never reveals or returns tokens
   const forgot = await api('POST', '/auth/forgot-password', { email: 'alice@example.com' });
   assert.equal(forgot.status, 200, forgot.text.slice(0, 300));
-  const resetUrl = forgot.json.reset_url || forgot.json.reset_link || '';
-  const resetToken = tokenFromUrl(resetUrl);
-  assert.ok(resetToken, 'reset token available when email delivery is unconfigured');
+  assert.equal(forgot.json.email_configured, false);
+  assert.ok(!forgot.json.reset_url && !forgot.json.reset_link && !forgot.json.token, 'reset tokens are never returned publicly');
+  // Normal users cannot issue reset links; an authorized admin can when email is unconfigured
+  const userReset = await api('POST', `/admin/users/${state.alice.id}/reset-link`, {}, state.aliceCookie);
+  assert.equal(userReset.status, 403, 'normal users cannot issue reset links');
+  const adminReset = await api('POST', `/admin/users/${state.alice.id}/reset-link`, {}, state.founderCookie);
+  assert.equal(adminReset.status, 200, adminReset.text.slice(0, 300));
+  const resetToken = tokenFromUrl(adminReset.json.url);
+  assert.ok(resetToken, 'admin can issue a secure reset link');
   const reset = await api('POST', '/auth/reset-password', { token: resetToken, password: 'NewSecret#2027' });
   assert.equal(reset.status, 200, reset.text.slice(0, 300));
   const oldLogin = await api('POST', '/auth/login', { identifier: 'alice@example.com', password: 'Sup3rSecret!' });

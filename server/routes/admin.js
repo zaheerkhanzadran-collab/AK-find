@@ -18,6 +18,7 @@ import {
   ALL_PERMISSIONS,
   loadUser,
   revokeAllSessions,
+  createToken,
 } from '../auth.js';
 import {
   notify,
@@ -27,7 +28,12 @@ import {
   ratingSummary,
 } from '../helpers.js';
 import { providerStatus, googleTextSearch, nominatimSearch } from '../providers.js';
-import { mailStatus } from '../mail.js';
+import { mailStatus, sendMail } from '../mail.js';
+
+function appUrl(req) {
+  const base = process.env.APP_URL || `${req.headers['x-forwarded-proto'] || req.protocol}://${req.headers.host}`;
+  return base.replace(/\/$/, '');
+}
 
 const router = express.Router();
 router.use(requireAuth);
@@ -224,6 +230,33 @@ function moderationAction(action) {
 router.post('/users/:id/suspend', requirePermission('users.manage'), moderationAction('suspend'));
 router.post('/users/:id/ban', requirePermission('users.manage'), moderationAction('ban'));
 router.post('/users/:id/restore', requirePermission('users.manage'), moderationAction('restore'));
+
+// Secure admin-issued password reset link. Needed on free deployments without an email provider:
+// forgot-password never returns tokens publicly, so an authorized admin can issue a one-time link.
+router.post('/users/:id/reset-link', requirePermission('users.manage'), wrap(async (req, res) => {
+  rateLimit(`admin-reset:${req.user.id}`, 30, 3600_000);
+  const row = get('SELECT id, username, email, display_name FROM profiles WHERE id = ?', [req.params.id]);
+  if (!row) throw notFound('User not found');
+  const target = loadUser(row.id);
+  if (target.is_founder) throw forbid('The Founder account must initiate its own password reset');
+  if (target.is_admin && !req.user.is_founder) throw forbid('Only the Founder can issue reset links for administrator accounts');
+  const token = createToken(row.id, 'reset_password', '', 3600_000);
+  const url = `${appUrl(req)}/reset-password?token=${token}`;
+  const mail = await sendMail({
+    to: row.email,
+    subject: 'Reset your AK FIND password',
+    text: `An administrator issued a password reset link for your AK FIND account (valid for 1 hour): ${url}\n\nIf you did not request this, contact AK FIND support immediately.`,
+  });
+  adminLog(req.user.id, 'user.reset_link', 'user', row.id, { username: row.username, emailed: mail.sent }, clientIp(req));
+  notify(row.id, 'security', 'Password reset link issued', 'An administrator issued a password reset link for your account. It expires in 1 hour.', '/settings');
+  res.json({
+    ok: true,
+    url,
+    emailed: Boolean(mail.sent),
+    email_configured: Boolean(mail.sent),
+    reason: mail.sent ? undefined : mail.reason,
+  });
+}));
 
 /* ---------------------------------------------------------------- badges */
 
