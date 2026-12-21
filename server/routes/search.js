@@ -113,13 +113,14 @@ router.get(
     const sort = String(req.query.sort || 'relevance');
     const limit = Math.min(50, num(req.query.limit, { name: 'limit', min: 1, max: 50 }) ?? 24);
     const source = String(req.query.source || 'auto');
+    const localOnly = source === 'local';
 
     const errors = [];
     let center = lat !== null && lng !== null ? { lat, lng, label: '' } : null;
     let provider = 'none';
     const results = [];
 
-    if (q) {
+    if (q && !localOnly) {
       if (!center && !city && !country) {
         try {
           const geo = await nominatimSearch(q, { limit: 1 });

@@ -120,13 +120,21 @@ after(() => {
 const state = {};
 
 test('founder email cannot be claimed without verifying it; normal user gets no founder rights', async () => {
-  // Someone registers the founder username with a different email
-  const imposter = await signup('ZaheerK', 'not-the-founder@example.com', 'Not The Founder');
-  await verify(imposter.token);
-  const imp = await login('ZaheerK', 'Sup3rSecret!');
-  assert.equal(imp.user.is_founder, false);
-  assert.equal(imp.user.is_admin, false);
-  assert.deepEqual(imp.user.permissions, []);
+  // Someone cannot register the reserved founder username with a different email
+  const imposter = await api('POST', '/auth/signup', {
+    username: 'ZaheerK', email: 'not-the-founder@example.com', password: 'Sup3rSecret!', display_name: 'Not The Founder',
+  });
+  assert.equal(imposter.status, 400, 'reserved founder username cannot be registered by others');
+  assert.match(imposter.json.error, /reserved/i);
+
+  // A normal verified user never receives founder or admin rights
+  const normal = await signup('normal_user', 'normal@example.com', 'Normal User');
+  await verify(normal.token);
+  const nl = await login('normal@example.com', 'Sup3rSecret!');
+  assert.equal(nl.user.is_founder, false);
+  assert.equal(nl.user.is_admin, false);
+  assert.deepEqual(nl.user.permissions, []);
+  state.normalCookie = nl.cookie;
 
   // Real founder registers with FOUNDER_EMAIL; before verification no privileges
   const founder = await signup('Zaheer_Owner', FOUNDER_EMAIL, 'Zaheer Khan Zadran');
@@ -148,8 +156,6 @@ test('founder email cannot be claimed without verifying it; normal user gets no 
   const del = await api('DELETE', '/auth/account', { confirm: 'DELETE', password: 'Sup3rSecret!' }, state.founderCookie);
   assert.equal(del.status, 403);
 
-  state.imposter = imp.user;
-  state.imposterCookie = imp.cookie;
 });
 
 test('signup validates input and normal users cannot escalate privileges via profile update', async () => {
@@ -333,25 +339,36 @@ test('listings: business/hotel/restaurant workflows, bookings, reservations, cla
   const mine = await api('GET', '/businesses?scope=mine', undefined, state.aliceCookie);
   assert.ok(mine.json.businesses.some((b) => b.id === bizId));
 
-  // Another user claims the listing; imposter cannot approve claims (not admin)
-  const claim = await api('POST', `/businesses/${bizId}/claims`, {
+  // Approve business from admin listings (pending listings are not claimable yet)
+  const claimsBeforeApproval = await api('POST', `/businesses/${bizId}/claims`, {
     proof: 'I am the registered owner and can provide the trade licence.',
-    contact_method: 'email', contact_value: 'alice@example.com',
   }, state.bobCookie);
-  assert.equal(claim.status, 201, claim.text.slice(0, 400));
-  const claimId = claim.json.claim.id;
-
-  const claimsList = await api('GET', '/admin/claims', undefined, state.founderCookie);
-  assert.equal(claimsList.status, 200, claimsList.text.slice(0, 300));
-  assert.ok((claimsList.json.claims || []).some((c) => c.id === claimId));
-
-  // Approve business from admin listings
+  assert.equal(claimsBeforeApproval.status, 404, 'pending listing cannot be claimed');
   const approve = await api('PATCH', `/admin/businesses/${bizId}`, { status: 'approved' }, state.founderCookie);
   assert.equal(approve.status, 200, approve.text.slice(0, 400));
   const detail = await api('GET', `/businesses/${bizId}`);
   assert.equal(detail.status, 200);
   assert.equal(detail.json.business.status, 'approved');
   assert.equal(detail.json.business.blue_verified || false, false, 'approval does not auto-grant blue badge');
+
+  // Another user claims the now-approved listing; only an admin with businesses.manage can decide it
+  const claim = await api('POST', `/businesses/${bizId}/claims`, {
+    proof: 'I am the registered owner and can provide the trade licence.',
+  }, state.bobCookie);
+  assert.equal(claim.status, 201, claim.text.slice(0, 400));
+  const claimId = claim.json.claim.id;
+  const bobDecide = await api('PATCH', `/admin/claims/${claimId}`, { decision: 'approved' }, state.bobCookie);
+  assert.equal(bobDecide.status, 403, 'normal users cannot decide ownership claims');
+
+  const claimsList = await api('GET', '/admin/claims', undefined, state.founderCookie);
+  assert.equal(claimsList.status, 200, claimsList.text.slice(0, 300));
+  assert.ok((claimsList.json.claims || []).some((c) => c.id === claimId));
+  const approveClaim = await api('PATCH', `/admin/claims/${claimId}`, { decision: 'approved', note: 'Trade licence reviewed' }, state.founderCookie);
+  assert.equal(approveClaim.status, 200, approveClaim.text.slice(0, 300));
+  const bobBiz = await api('GET', `/businesses/${bizId}`, undefined, state.bobCookie);
+  assert.equal(bobBiz.json.can_manage, true, 'approved claimant becomes verified owner');
+  const aliceBiz = await api('GET', `/businesses/${bizId}`, undefined, state.aliceCookie);
+  assert.equal(aliceBiz.json.can_manage, false);
 
   // Hotel with rooms + booking request (inquiry, never auto-confirmed)
   const hotel = await api('POST', '/hotels', {
@@ -499,7 +516,7 @@ test('reviews, favorites, notifications, uploads, reports and admin moderation',
 });
 
 test('worldwide search, meta settings and integrations status are honest', async () => {
-  const s = await api('GET', '/search?q=Kabul');
+  const s = await api('GET', '/search?q=Kabul&source=local');
   assert.equal(s.status, 200, s.text.slice(0, 300));
   const text = JSON.stringify(s.json);
   assert.ok(text.includes('Zadran Grand Hotel') || text.includes('Kabul Carpets'), 'search finds created listings');
