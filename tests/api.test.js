@@ -292,9 +292,14 @@ test('only the founder can appoint/remove administrators and admin permissions a
 
   const remove = await api('DELETE', `/admin/admins/${state.bob.id}`, undefined, state.founderCookie);
   assert.equal(remove.status, 200, remove.text.slice(0, 300));
-  const me2 = await api('GET', '/auth/me', undefined, state.bobCookie);
-  assert.equal(me2.json.user.is_admin, false);
-  assert.deepEqual(me2.json.user.permissions, []);
+  // Removing an administrator revokes their sessions; the account still signs in as a normal user
+  const stale = await api('GET', '/auth/me', undefined, state.bobCookie);
+  assert.ok(stale.status === 401 || stale.json?.user === null, 'revoked admin session no longer authenticates');
+  const relog = await login('bob@example.com');
+  state.bobCookie = relog.cookie;
+  state.bob = relog.user;
+  assert.equal(relog.user.is_admin, false);
+  assert.deepEqual(relog.user.permissions, []);
   assert.equal((await api('GET', '/admin/stats', undefined, state.bobCookie)).status, 403);
 });
 

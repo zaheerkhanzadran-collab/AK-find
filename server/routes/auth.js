@@ -183,6 +183,9 @@ router.post(
     if (user.moderation_status === 'banned') {
       throw new HttpError(403, `This account is banned. Reason: ${user.moderation_reason || 'Policy violation'}`);
     }
+    if (user.moderation_status === 'suspended') {
+      throw new HttpError(403, `This account is suspended. Reason: ${user.moderation_reason || 'Contact support for help'}`);
+    }
     run('UPDATE profiles SET last_login_at = ? WHERE id = ?', [now(), user.id]);
     createSession(user.id, req, res);
     const founder = applyFounderPolicy(user.id);
