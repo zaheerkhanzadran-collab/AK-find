@@ -28,7 +28,7 @@ async function waitForServer() {
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     try {
-      const r = await fetch(`${BASE}/meta/status`);
+      const r = await fetch(`${BASE}/health`);
       if (r.ok) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 150));
@@ -409,7 +409,7 @@ test('listings: business/hotel/restaurant workflows, bookings, reservations, cla
   state.claimId = claimId;
 
   // Homepage meta reflects approved listings
-  const home = await api('GET', '/meta/home');
+  const home = await api('GET', '/home');
   assert.equal(home.status, 200);
   const all = JSON.stringify(home.json);
   assert.ok(all.includes('Zadran Grand Hotel') && all.includes('Kabul Kitchen') && all.includes('Kabul Carpets'));
@@ -504,7 +504,7 @@ test('worldwide search, meta settings and integrations status are honest', async
   const text = JSON.stringify(s.json);
   assert.ok(text.includes('Zadran Grand Hotel') || text.includes('Kabul Carpets'), 'search finds created listings');
 
-  const meta = await api('GET', '/meta/status');
+  const meta = await api('GET', '/meta');
   assert.equal(meta.status, 200);
   // Google / SMTP are not configured in this test env: status must say so
   const integrations = await api('GET', '/admin/integrations', undefined, state.founderCookie);
@@ -517,7 +517,7 @@ test('worldwide search, meta settings and integrations status are honest', async
   assert.equal(set.status, 200, set.text.slice(0, 300));
 
   // Public settings endpoint must not leak secrets
-  const pubSet = await api('GET', '/meta/settings');
+  const pubSet = await api('GET', '/meta');
   const pText = JSON.stringify(pubSet.json);
   for (const secret of ['RESEND_API_KEY', 'SMTP_PASS', 'GOOGLE_MAPS_API_KEY', 'SESSION_SECRET', 'password_hash']) {
     assert.ok(!pText.includes(secret), `public settings must not expose ${secret}`);
