@@ -67,12 +67,12 @@ router.get(
       ? all('SELECT * FROM business_inquiries WHERE business_id = ? ORDER BY created_at DESC LIMIT 100', [row.id])
       : [];
     const claims = req.user
-      ? all('SELECT * FROM business_claims WHERE business_id = ? AND (claimant_id = ? OR ? = 1) ORDER BY created_at DESC', [row.id, req.user.id, canManage(req.user) ? 1 : 0])
+      ? all('SELECT * FROM business_claims WHERE business_id = ? AND (user_id = ? OR ? = 1) ORDER BY created_at DESC', [row.id, req.user.id, canManage(req.user) ? 1 : 0])
       : [];
     res.json({
       business: serializeBusiness(row),
       can_manage: row.owner_id === req.user?.id || canManage(req.user),
-      can_claim: Boolean(req.user && row.owner_id !== req.user.id && !claims.some((c) => c.claimant_id === req.user.id && c.status === 'pending')),
+      can_claim: Boolean(req.user && row.owner_id !== req.user.id && !claims.some((c) => c.user_id === req.user.id && c.status === 'pending')),
       claims: claims.map((c) => ({ ...serializeBusinessClaim(c) })),
       inquiries,
       ownership_verification:
@@ -121,7 +121,7 @@ router.post(
     const id = uid();
     const ts = now();
     run(
-      `INSERT INTO businesses (id, owner_id, name, slug, description, logo_url, cover_url, photos, address, country, city, lat, lng, phone, email, website, category, opening_hours, products, services, status, featured, ownership_verified, created_at, updated_at)
+      `INSERT INTO businesses (id, owner_id, name, slug, description, logo_url, cover_url, photos, address, country, city, lat, lng, phone, email, website, category, opening_hours, products, services, status, featured, owner_verified, created_at, updated_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',0,0,?,?)`,
       [
         id,
@@ -166,7 +166,7 @@ router.patch(
     if (canManage(req.user)) {
       if (['approved', 'pending', 'rejected', 'hidden'].includes(req.body.status)) payload.status = req.body.status;
       if (req.body.featured !== undefined) payload.featured = req.body.featured ? 1 : 0;
-      if (req.body.ownership_verified !== undefined) payload.ownership_verified = req.body.ownership_verified ? 1 : 0;
+      if (req.body.owner_verified !== undefined) payload.owner_verified = req.body.owner_verified ? 1 : 0;
     }
     const keys = Object.keys(payload);
     run(`UPDATE businesses SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [
@@ -198,12 +198,12 @@ router.post(
     const row = get('SELECT * FROM businesses WHERE id = ?', [req.params.id]);
     if (!row || row.status !== 'approved') throw notFound('Business not found');
     if (row.owner_id === req.user.id) throw bad('You already own this business listing.');
-    const pending = get("SELECT id FROM business_claims WHERE business_id = ? AND claimant_id = ? AND status = 'pending'", [row.id, req.user.id]);
+    const pending = get("SELECT id FROM business_claims WHERE business_id = ? AND user_id = ? AND status = 'pending'", [row.id, req.user.id]);
     if (pending) throw conflict('You already have a pending claim for this business.');
     const b = req.body || {};
     const id = uid();
     run(
-      'INSERT INTO business_claims (id, business_id, claimant_id, proof, status, created_at) VALUES (?,?,?,?,?,?)',
+      'INSERT INTO business_claims (id, business_id, user_id, proof, status, created_at) VALUES (?,?,?,?,?,?)',
       [id, row.id, req.user.id, str(b.proof, { name: 'Proof / explanation', min: 10, max: 1000 }), 'pending', now()],
     );
     if (row.owner_id) notify(row.owner_id, 'business', 'Ownership claim submitted', `A user requested ownership of ${row.name}. An administrator will review it.`, `/businesses/${row.id}`);
