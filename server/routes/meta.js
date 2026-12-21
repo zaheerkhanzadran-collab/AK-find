@@ -78,11 +78,11 @@ router.get('/home', wrap(async (req, res) => {
 
   const recent = all(
     `SELECT * FROM (
-       SELECT 'hotel' AS type, id, name, city, country, logo_url, cover_url, featured, status, created_at FROM hotels WHERE status = 'approved'
+       SELECT 'hotel' AS type, id, name, city, country, logo_url, photos, featured, status, created_at FROM hotels WHERE status = 'approved'
        UNION ALL
-       SELECT 'restaurant', id, name, city, country, logo_url, cover_url, featured, status, created_at FROM restaurants WHERE status = 'approved'
+       SELECT 'restaurant', id, name, city, country, logo_url, photos, featured, status, created_at FROM restaurants WHERE status = 'approved'
        UNION ALL
-       SELECT 'business', id, name, city, country, logo_url, cover_url, featured, status, created_at FROM businesses WHERE status = 'approved'
+       SELECT 'business', id, name, city, country, logo_url, photos, featured, status, created_at FROM businesses WHERE status = 'approved'
      ) ORDER BY created_at DESC LIMIT 12`,
   );
 
