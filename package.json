@@ -1,0 +1,30 @@
+{
+  "name": "ak-find",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AK FIND — Discover Everything. Everywhere. A Product of AK GROUP.",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "node server/index.js",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "node --test tests/",
+    "check": "npm run build && node --test tests/"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "leaflet": "^1.9.4",
+    "multer": "^2.0.2",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-router-dom": "^7.9.1",
+    "sql.js": "^1.13.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.2",
+    "vite": "^7.1.5"
+  }
+}
